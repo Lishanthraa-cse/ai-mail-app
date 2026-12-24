@@ -15,11 +15,23 @@ import {
   ChevronUpIcon,
   EnvelopeIcon,
   ShieldExclamationIcon,
-  ClockIcon
+  ClockIcon,
+  PaperClipIcon
 } from '@heroicons/react/24/outline';
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid';
 import toast from 'react-hot-toast';
 import ReminderModal from '../Reminders/ReminderModal';
+
+const sanitizeEmailHtml = (html = '') => {
+  if (!html) return '';
+  return html
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
+    .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+};
+
+const hasHtmlMarkup = (str = '') => /<(?:br|p|div|b|strong|i|em|u|s|ul|ol|li|a|img|span)\b[^>]*>/i.test(str);
 
 const AVATAR_GRADIENTS = [
   'from-indigo-500 to-violet-600',
@@ -464,8 +476,34 @@ const EmailDetail = () => {
           </div>
         ) : (
           /* Single Email Body Content */
-          <div className="glass-card rounded-2xl p-6 border border-slate-200/80 dark:border-slate-800/80 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans">
-            {rawBody || 'No message content available.'}
+          <div className="glass-card rounded-2xl p-6 border border-slate-200/80 dark:border-slate-800/80 text-sm leading-relaxed text-slate-800 dark:text-slate-200 font-sans space-y-4">
+            {hasHtmlMarkup(email.html || email.body) ? (
+              <div
+                className="prose prose-sm dark:prose-invert max-w-none break-words"
+                dangerouslySetInnerHTML={{ __html: sanitizeEmailHtml(email.html || email.body) }}
+              />
+            ) : (
+              <div className="whitespace-pre-wrap">{rawBody || 'No message content available.'}</div>
+            )}
+
+            {Array.isArray(email.attachments) && email.attachments.length > 0 && (
+              <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-wrap gap-2">
+                {email.attachments.map((att, idx) => (
+                  <div
+                    key={`${att.filename}-${idx}`}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/60 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <PaperClipIcon width={14} height={14} className="w-3.5 h-3.5 text-indigo-500" />
+                    <span className="font-medium">{att.filename}</span>
+                    {att.size > 0 && (
+                      <span className="text-[10px] text-slate-400">
+                        ({att.size < 1024 * 1024 ? `${(att.size / 1024).toFixed(1)} KB` : `${(att.size / (1024 * 1024)).toFixed(1)} MB`})
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

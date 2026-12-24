@@ -32,12 +32,14 @@ const io = new Server(server, {
   },
 });
 
+const MailComposer = require('nodemailer/lib/mail-composer');
+
 // Middleware
 app.use(cors({
   origin: (origin, callback) => callback(null, true),
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'your-secret-key',
   resave: false,
@@ -1874,7 +1876,18 @@ app.get('/api/emails/:id', async (req, res) => {
 
 app.post('/api/emails/send', authenticateToken, async (req, res) => {
   try {
-    const { to, subject, body } = req.body;
+    const { to, subject, body, html, attachments = [] } = req.body;
+    const plainText = body || (html ? html.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim() : '');
+    const normalizedAttachments = Array.isArray(attachments)
+      ? attachments
+          .filter(att => att && att.filename && att.content)
+          .map(att => ({
+            filename: att.filename,
+            contentType: att.contentType || 'application/octet-stream',
+            size: att.size || 0,
+            content: att.content
+          }))
+      : [];
 
     if (req.user?.isDemo) {
       const demoMessageId = 'demo-sent-' + Date.now();
@@ -1884,8 +1897,14 @@ app.post('/api/emails/send', authenticateToken, async (req, res) => {
         from: { name: 'Demo User', email: 'demo.user@aimail.com' },
         to: [{ name: to, email: to }],
         subject,
-        body,
-        snippet: body ? body.substring(0, 100) : '',
+        body: html || body || '',
+        html: html || null,
+        snippet: plainText ? plainText.substring(0, 100) : '',
+        attachments: normalizedAttachments.map(({ filename, contentType, size }) => ({
+          filename,
+          contentType,
+          size
+        })),
         date: new Date().toISOString(),
         isRead: true,
         labels: ['SENT']
@@ -1900,16 +1919,24 @@ app.post('/api/emails/send', authenticateToken, async (req, res) => {
 
     const gmail = await getGmailClient(req.user);
 
-    const message = [
-      'Content-Type: text/plain; charset="UTF-8"',
-      'MIME-Version: 1.0',
-      `To: ${to}`,
-      `Subject: ${subject}`,
-      '',
-      body
-    ].join('\n');
+    const mail = new MailComposer({
+      to,
+      subject,
+      text: plainText,
+      ...(html ? { html } : {}),
+      ...(normalizedAttachments.length > 0
+        ? {
+            attachments: normalizedAttachments.map(att => ({
+              filename: att.filename,
+              content: Buffer.from(att.content, 'base64'),
+              contentType: att.contentType
+            }))
+          }
+        : {})
+    });
 
-    const encodedMessage = Buffer.from(message)
+    const compiledMessage = await mail.compile().build();
+    const encodedMessage = compiledMessage
       .toString('base64')
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
