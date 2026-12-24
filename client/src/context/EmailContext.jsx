@@ -63,7 +63,8 @@ export const EmailProvider = ({ children }) => {
   });
 
   const [showCompose, setShowCompose] = useState(false);
-  const [composeData, setComposeData] = useState({ to: '', subject: '', body: '', draftId: null });
+  const [composeData, setComposeData] = useState({ to: '', subject: '', body: '', draftId: null, assistantMessageId: null });
+  const [sentAssistantMessageIds, setSentAssistantMessageIds] = useState([]);
 
   // Load user profile on mount
   useEffect(() => {
@@ -98,15 +99,21 @@ export const EmailProvider = ({ children }) => {
       to: initialData.to || '',
       subject: initialData.subject || '',
       body: initialBody,
-      draftId: initialData.draftId || null
+      draftId: initialData.draftId || null,
+      assistantMessageId: initialData.assistantMessageId || null
     });
     setShowCompose(true);
   };
 
   const closeCompose = () => {
     setShowCompose(false);
-    setComposeData({ to: '', subject: '', body: '', draftId: null });
+    setComposeData({ to: '', subject: '', body: '', draftId: null, assistantMessageId: null });
   };
+
+  const markAssistantMessageSent = useCallback((messageId) => {
+    if (!messageId) return;
+    setSentAssistantMessageIds(prev => (prev.includes(messageId) ? prev : [...prev, messageId]));
+  }, []);
 
   const loadEmails = useCallback(async (type = 'inbox', showLoading = true) => {
     currentTypeRef.current = type;
@@ -479,6 +486,8 @@ export const EmailProvider = ({ children }) => {
     composeData,
     openCompose,
     closeCompose,
+    sentAssistantMessageIds,
+    markAssistantMessageSent,
     toggleStar: toggleStarAction,
     toggleRead: toggleReadAction,
     moveToTrash: moveToTrashAction,

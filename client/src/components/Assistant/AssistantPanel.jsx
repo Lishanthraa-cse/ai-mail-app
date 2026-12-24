@@ -55,7 +55,7 @@ const SimpleMarkdown = ({ content }) => {
 const AssistantPanel = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { emails, setEmails, openCompose, closeCompose, activeEmail } = useEmailContext();
+  const { emails, setEmails, openCompose, closeCompose, activeEmail, sentAssistantMessageIds, markAssistantMessageSent } = useEmailContext();
 
   const [messages, setMessages] = useState([
     {
@@ -87,6 +87,25 @@ Try one of the chips below or type any command! ✨`
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  useEffect(() => {
+    if (!sentAssistantMessageIds || sentAssistantMessageIds.length === 0) return;
+    setMessages(prev =>
+      prev.map(msg => {
+        if (
+          msg.actionCard &&
+          msg.actionCard.status !== 'sent' &&
+          sentAssistantMessageIds.includes(msg.id)
+        ) {
+          return {
+            ...msg,
+            actionCard: { ...msg.actionCard, status: 'sent' }
+          };
+        }
+        return msg;
+      })
+    );
+  }, [sentAssistantMessageIds]);
 
   // Determine current active email context if viewing an email
   const getCurrentContext = () => {
@@ -123,6 +142,7 @@ Try one of the chips below or type any command! ✨`
     try {
       const activeContext = getCurrentContext();
       const response = await processAICommand(commandText, activeContext);
+      const assistantMessageId = Date.now() + 1;
       
       let assistantText = `✅ **${response.action} Action Executed**\n\n${response.message}`;
       let actionCard = null;
@@ -135,7 +155,7 @@ Try one of the chips below or type any command! ✨`
         const body = response.data?.body || response.result?.body || '';
 
         // Visibly open the compose window
-        openCompose({ to, subject, body });
+        openCompose({ to, subject, body, assistantMessageId });
 
         assistantText = `✍️ **Compose form opened and pre-filled!**\n\n• **To:** ${to || '(no recipient)'}\n• **Subject:** ${subject || '(no subject)'}\n• **Body:** ${body || '(no message body)'}`;
 
@@ -162,7 +182,7 @@ Try one of the chips below or type any command! ✨`
         }
 
         // Visibly open compose with reply
-        openCompose({ to, subject, body });
+        openCompose({ to, subject, body, assistantMessageId });
 
         assistantText = `✉️ **Reply draft prepared and loaded into compose view!**\n\n• **To:** ${to}\n• **Subject:** ${subject}\n\n*Review the reply in the compose form or click below to send immediately.*`;
 
@@ -182,7 +202,7 @@ Try one of the chips below or type any command! ✨`
         const body = response.result?.body || '';
 
         // Visibly open compose with forwarded content
-        openCompose({ to, subject, body });
+        openCompose({ to, subject, body, assistantMessageId });
 
         assistantText = `Forward draft prepared and loaded into compose view!\n\n• **To:** ${to || '(specify recipient)'}\n• **Subject:** ${subject}\n\n*Review the forwarded email in compose or click below to confirm.*`;
 
@@ -237,7 +257,7 @@ Try one of the chips below or type any command! ✨`
       }
 
       const assistantMessage = {
-        id: Date.now() + 1,
+        id: assistantMessageId,
         type: 'assistant',
         content: assistantText,
         actionCard,
@@ -260,6 +280,9 @@ Try one of the chips below or type any command! ✨`
 
   // Human-in-the-loop: Confirm and send email directly from chat card
   const handleConfirmSend = async (messageId, card) => {
+    if (card.status === 'sent' || sentAssistantMessageIds?.includes(messageId) || sendingMessageId === messageId) {
+      return;
+    }
     setSendingMessageId(messageId);
     try {
       await sendEmail({
@@ -267,6 +290,7 @@ Try one of the chips below or type any command! ✨`
         subject: card.subject,
         body: card.body
       });
+      markAssistantMessageSent(messageId);
       closeCompose();
       toast.success('🚀 Email sent successfully!');
       
@@ -287,8 +311,8 @@ Try one of the chips below or type any command! ✨`
     }
   };
 
-  const handleEditDraft = (card) => {
-    openCompose({ to: card.to, subject: card.subject, body: card.body });
+  const handleEditDraft = (messageId, card) => {
+    openCompose({ to: card.to, subject: card.subject, body: card.body, assistantMessageId: messageId });
   };
 
   const handlePreviewClick = (email) => {
@@ -415,7 +439,7 @@ Try one of the chips below or type any command! ✨`
                         {sendingMessageId === message.id ? 'Sending...' : 'Send Now'}
                       </button>
                       <button
-                        onClick={() => handleEditDraft(message.actionCard)}
+                        onClick={() => handleEditDraft(message.id, message.actionCard)}
                         className="py-1.5 px-3 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-indigo-600 text-[11px] font-semibold border border-slate-200 dark:border-slate-700 flex items-center gap-1"
                       >
                         <PencilSquareIcon width={12} height={12} style={{ width: '0.75rem', height: '0.75rem' }} className="w-3 h-3" />

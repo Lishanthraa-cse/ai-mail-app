@@ -29,6 +29,16 @@ describe('AI Command & Intent Parser', () => {
       assert.strictEqual(result.data.body, 'See you tomorrow');
     });
 
+    it('should parse email with recipient, subject and body containing apostrophes', () => {
+      const command = "Send an email to lishanthraaravisankar@gmail.com with subject 'Long weekend holidays' and body 'Since tomorrow dec 25 is christmas and followed by saturday and sunday it's a long weekend, enjoy guyss!'";
+      const result = parseCommandRuleBased(command);
+
+      assert.strictEqual(result.action, 'COMPOSE');
+      assert.strictEqual(result.data.to, 'lishanthraaravisankar@gmail.com');
+      assert.strictEqual(result.data.subject, 'Long weekend holidays');
+      assert.strictEqual(result.data.body, "Since tomorrow dec 25 is christmas and followed by saturday and sunday it's a long weekend, enjoy guyss!");
+    });
+
     it('should parse compose to recipient', () => {
       const command = 'Compose an email to alex@techcorp.io';
       const result = parseCommandRuleBased(command);

@@ -6,7 +6,7 @@ import useVoiceControl from '../../hooks/useVoiceControl';
 import toast from 'react-hot-toast';
 
 const EmailCompose = ({ onClose, initialTo = '', initialSubject = '', initialBody = '' }) => {
-  const { saveDraft, composeData } = useEmailContext();
+  const { saveDraft, composeData, markAssistantMessageSent } = useEmailContext();
   const [to, setTo] = useState(initialTo);
   const [subject, setSubject] = useState(initialSubject);
   const [body, setBody] = useState(initialBody);
@@ -54,6 +54,9 @@ const EmailCompose = ({ onClose, initialTo = '', initialSubject = '', initialBod
     setSending(true);
     try {
       await sendEmail({ to, subject, body });
+      if (composeData?.assistantMessageId) {
+        markAssistantMessageSent(composeData.assistantMessageId);
+      }
       toast.success('Email sent successfully!');
       onClose();
     } catch (error) {
@@ -67,17 +70,28 @@ const EmailCompose = ({ onClose, initialTo = '', initialSubject = '', initialBod
     if (!aiPrompt.trim()) return;
     setGeneratingAi(true);
     try {
-      const response = await processAICommand(`Compose an email: ${aiPrompt}`);
-      if (response.result?.body) {
-        setBody(response.result.body);
-        if (response.result.subject && !subject) {
-          setSubject(response.result.subject);
+      const trimmedPrompt = aiPrompt.trim();
+      const commandText = /^(?:compose|send|write)\b/i.test(trimmedPrompt)
+        ? trimmedPrompt
+        : `Compose an email: ${trimmedPrompt}`;
+      const response = await processAICommand(commandText);
+      const parsedTo = response.result?.to || response.data?.to || '';
+      const parsedSubject = response.result?.subject || response.data?.subject || '';
+      const parsedBody = response.result?.body || response.data?.body || '';
+
+      if (parsedTo && !to.trim()) {
+        setTo(parsedTo);
+      }
+      if (parsedSubject && !subject.trim()) {
+        setSubject(parsedSubject);
+      }
+      if (parsedBody) {
+        setBody(parsedBody);
+      } else {
+        setBody(`Hi,\n\nI am writing regarding ${trimmedPrompt}.\n\nPlease let me know if you have any questions or if we can discuss this further.\n\nBest regards`);
+        if (!parsedSubject && !subject.trim()) {
+          setSubject(`Update regarding ${trimmedPrompt}`);
         }
-        if (response.result.to && !to) {
-          setTo(response.result.to);
-        }
-      } else if (response.message) {
-        setBody(response.message);
       }
       toast.success('✨ AI Draft generated!');
       setShowAiDraft(false);

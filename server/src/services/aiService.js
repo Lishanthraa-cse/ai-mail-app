@@ -167,16 +167,37 @@ const parseCommandRuleBased = (command, context = {}) => {
 
   // 2. COMPOSE ACTION
   if (lower.startsWith('compose') || lower.startsWith('send') || lower.startsWith('write') || lower.includes('send an email') || lower.includes('write an email')) {
-    const toMatch = cleaned.match(/(?:to|recipient)\s+([^\s,]+@[^\s,]+|[a-zA-Z0-9_-]+)/i);
-    const subjMatch = cleaned.match(/subject\s+['"]?([^'"]+?)['"]?(?:\s+(?:body|and|with)|$)/i);
-    const bodyMatch = cleaned.match(/body\s+['"]?([^'"]+?)['"]?$/i);
+    const toMatch = cleaned.match(/(?:to|recipient)\s*:?\s*([^\s,]+@[^\s,]+|[a-zA-Z0-9_-]+)/i);
+
+    let subject = '';
+    const quotedSubjMatch = cleaned.match(/subject\s*:?\s*(?:'([\s\S]*?)'|"([\s\S]*?)")(?=\s+(?:and\s+|with\s+)?body\b|\s*$)/i);
+    if (quotedSubjMatch) {
+      subject = (quotedSubjMatch[1] ?? quotedSubjMatch[2] ?? '').trim();
+    } else {
+      const unquotedSubjMatch = cleaned.match(/subject\s*:?\s*([^\s'"].*?)(?=\s+(?:and\s+|with\s+)?body\b|\s*$)/i);
+      if (unquotedSubjMatch) {
+        subject = unquotedSubjMatch[1].trim();
+      }
+    }
+
+    let body = '';
+    const quotedBodyMatch = cleaned.match(/body\s*:?\s*(?:'([\s\S]*)'|"([\s\S]*)")\s*$/i);
+    if (quotedBodyMatch) {
+      body = (quotedBodyMatch[1] ?? quotedBodyMatch[2] ?? '').trim();
+    } else {
+      const unquotedBodyMatch = cleaned.match(/body\s*:?\s*([\s\S]+)$/i);
+      if (unquotedBodyMatch) {
+        body = unquotedBodyMatch[1].trim().replace(/^['"]|['"]$/g, '').trim();
+      }
+    }
+
     return {
       action: 'COMPOSE',
       message: toMatch ? `Opening compose for ${toMatch[1]}` : 'Opening compose window',
       data: {
         to: toMatch ? toMatch[1] : '',
-        subject: subjMatch ? subjMatch[1].trim() : '',
-        body: bodyMatch ? bodyMatch[1].trim() : ''
+        subject,
+        body
       }
     };
   }
